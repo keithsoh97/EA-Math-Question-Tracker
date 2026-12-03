@@ -928,10 +928,11 @@ async function exportWorksheet() {
   const btn = document.getElementById('ws-export-btn');
   btn.disabled = true; btn.textContent = 'Generating…';
   const { jsPDF } = window.jspdf;
-  let pdf = null, pageCount = 0;
+  let pdf = null, pageCount = 0, qnCount = 0;
 
   for (const q of worksheet) {
     if (!q.pdf_link || !q.page) continue;
+    const qn = ++qnCount;   // worksheet number: QN 1, QN 2, ... in export order
     const startPage = q.start_page ? parseInt(q.start_page) : parseInt(q.page);
     const endPage   = q.end_page ? parseInt(q.end_page) : startPage;
     const header    = `${q.year} ${q.school} — Paper ${q.paper} Q${q.question}`;
@@ -963,22 +964,37 @@ async function exportWorksheet() {
 
         // Draw header on first page
         if (p === startPage) {
-          const cx = viewport.width / 2;
           pdf.setFillColor(245, 245, 242);
           pdf.rect(0, 0, viewport.width, HEADER_H, 'F');
+
+          // QN badge on the left: the worksheet's own question number
+          const badge = `QN ${qn}`;
           pdf.setFont('helvetica', 'bold');
+          pdf.setFontSize(52);
+          const BADGE_X = 30, BADGE_Y = 24, BADGE_H = HEADER_H - 48;
+          const badgeW = Math.max(180, pdf.getTextWidth(badge) + 56);
+          pdf.setFillColor(28, 26, 23);
+          pdf.roundedRect(BADGE_X, BADGE_Y, badgeW, BADGE_H, 14, 14, 'F');
+          pdf.setTextColor(255, 255, 255);
+          pdf.text(badge, BADGE_X + badgeW / 2, BADGE_Y + BADGE_H / 2 + 18, { align: 'center' });
+
+          // Source + topic to the right of the badge, left-aligned
+          const tx = BADGE_X + badgeW + 30;
+          const maxW = viewport.width - tx - 30;
           pdf.setTextColor(28, 26, 23);
           // Shrink the title if a long school name would overflow the page
-          let size = 44;
+          let size = 38;
           pdf.setFontSize(size);
-          while (size > 24 && pdf.getTextWidth(header) > viewport.width - 60) pdf.setFontSize(--size);
-          pdf.text(header, cx, 66, { align: 'center' });
+          while (size > 20 && pdf.getTextWidth(header) > maxW) pdf.setFontSize(--size);
+          pdf.text(header, tx, 66);
           const sub = `${q.topic}${q.subtopic ? ' · ' + q.subtopic : ''}`;
           if (sub) {
             pdf.setFont('helvetica', 'normal');
-            pdf.setFontSize(26);
+            let subSize = 26;
+            pdf.setFontSize(subSize);
+            while (subSize > 16 && pdf.getTextWidth(sub) > maxW) pdf.setFontSize(--subSize);
             pdf.setTextColor(110, 104, 96);
-            pdf.text(sub, cx, 110, { align: 'center' });
+            pdf.text(sub, tx, 108);
           }
           pdf.setDrawColor(200, 194, 185);
           pdf.setLineWidth(2);
