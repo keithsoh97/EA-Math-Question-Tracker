@@ -221,6 +221,36 @@
   .tv-add-btn:hover { opacity: 0.9; }
   .tv-add-btn kbd { font: 11px var(--font-body); opacity: 0.75; }
   .tv-add-btn.added { background: var(--accent-light); color: var(--accent-text); }
+  /* Worksheet layout picker */
+  .ws-layout { display: flex; flex-direction: column; gap: 6px; }
+  .ws-layout-lbl { font-size: 12px; font-weight: 600; color: var(--text2); }
+  .ws-seg { display: flex; background: var(--bg); border-radius: var(--radius); padding: 3px; gap: 3px; }
+  .ws-seg button { flex: 1; padding: 7px 6px; border: none; border-radius: 6px; background: none; font: 500 12px var(--font-body); color: var(--text2); cursor: pointer; }
+  .ws-seg button.on { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  .ws-layout-hint { font-size: 11px; color: var(--text3); line-height: 1.45; }
+
+  /* Squeezed-layout preview */
+  .cp-overlay { display: none; position: fixed; inset: 0; background: #E8E5DF; z-index: 450; flex-direction: column; }
+  .cp-overlay.open { display: flex; }
+  .cp-top { display: flex; align-items: center; gap: 14px; padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--border); flex-wrap: wrap; flex-shrink: 0; }
+  .cp-top .ws-seg { width: 280px; }
+  .cp-hint { flex: 1; min-width: 240px; font-size: 12px; color: var(--text2); line-height: 1.45; }
+  .cp-close { padding: 9px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font: 500 13px var(--font-body); color: var(--text2); cursor: pointer; }
+  .cp-scroll { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 22px; }
+  .cp-page { position: relative; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,0.15); flex-shrink: 0; }
+  .cp-pnum { position: absolute; left: -46px; top: 0; font-size: 12px; color: var(--text3); }
+  .cp-strip { position: absolute; left: 0; display: block; cursor: pointer; transition: opacity 0.1s; }
+  .cp-strip-hit { position: absolute; left: 0; cursor: pointer; }
+  .cp-strip-hit:hover { background: rgba(220, 38, 38, 0.10); outline: 2px solid rgba(220, 38, 38, 0.55); }
+  .cp-strip-hit:hover::after { content: '✕ Remove'; position: absolute; right: 6px; top: 4px; background: #DC2626; color: #fff; font: 600 11px var(--font-body); padding: 2px 7px; border-radius: 4px; }
+  .cp-pill { position: absolute; right: -8px; transform: translate(100%, -50%); padding: 3px 9px; border: 1px dashed #B45309; border-radius: 100px; background: #FEF3C7; color: #92400E; font: 600 11px var(--font-body); cursor: pointer; white-space: nowrap; z-index: 2; }
+  .cp-pill:hover { background: #FDE68A; }
+  .cp-hdr { position: absolute; display: flex; align-items: center; background: #F5F5F2; border-bottom: 1px solid #C8C2B9; overflow: hidden; }
+  .cp-badge { background: #1C1A17; color: #fff; font-weight: 700; border-radius: 4px; text-align: center; flex-shrink: 0; }
+  .cp-hdr-txt { min-width: 0; line-height: 1.2; }
+  .cp-hdr-txt b { display: block; color: #1C1A17; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cp-hdr-txt span { display: block; color: #6E6860; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
   @media (max-width: 800px) {
     .tv-card { flex-direction: column; }
     .tv-fields { width: auto; position: static; }
@@ -314,15 +344,39 @@
       <div class="ws-empty">No questions added yet.<br>Click <strong>+ Add</strong> on any question to preview and add it.</div>
     </div>
     <div class="ws-footer">
+      <div class="ws-layout">
+        <span class="ws-layout-lbl">Layout</span>
+        <div class="ws-seg" id="ws-layout-seg">
+          <button data-l="full" onclick="setWsLayout('full')">1 per page</button>
+          <button data-l="two" onclick="setWsLayout('two')">Up to 2 per page</button>
+          <button data-l="compact" onclick="setWsLayout('compact')">Compact</button>
+        </div>
+        <div class="ws-layout-hint" id="ws-layout-hint"></div>
+      </div>
       <button class="ws-export-btn" id="ws-export-btn" onclick="exportWorksheet()" disabled>Export as PDF</button>
       <button class="ws-clear-btn" onclick="clearWorksheet()">Clear all</button>
-      <div class="ws-note">Worksheet clears when you refresh the page.</div>
+      <div class="ws-note">Worksheet stays if you refresh, and clears when you close the tab.</div>
     </div>
   </div>
 </div>
 
 <div class="toast" id="toast"></div>
 <div class="combo-dd" id="combo-dd"></div>
+
+<!-- Preview for the squeezed layouts (Up to 2 per page / Compact) -->
+<div class="cp-overlay" id="cp-overlay">
+  <div class="cp-top">
+    <div class="tv-title">Worksheet preview</div>
+    <div class="ws-seg" id="cp-layout-seg">
+      <button data-l="two" onclick="cpSwitch('two')">Up to 2 per page</button>
+      <button data-l="compact" onclick="cpSwitch('compact')">Compact</button>
+    </div>
+    <div class="cp-hint" id="cp-hint">Click any strip to remove it, such as a page number or the end of another question. Removed strips leave a yellow <b>↺</b> tag: click it to bring them back.</div>
+    <button class="cp-close" onclick="closeCp()">Close</button>
+    <button class="tv-done" id="cp-dl" onclick="cpDownload()">Download PDF</button>
+  </div>
+  <div class="cp-scroll" id="cp-scroll"></div>
+</div>
 
 <!-- Scroll & tag view (edit mode only) -->
 <div class="tv-overlay" id="tv-overlay">
@@ -890,6 +944,10 @@ function tvJump(delta) {
 
 document.addEventListener('keydown', e => {
   if (e.defaultPrevented) return;
+  if (document.getElementById('cp-overlay').classList.contains('open')) {
+    if (e.key === 'Escape') { closeCp(); e.preventDefault(); }
+    return;
+  }
   if (document.getElementById('tv-overlay').classList.contains('open')) {
     if (e.key === 'Escape') { closeTagView(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -971,7 +1029,315 @@ function removeFromWs(i) {
   });
 }
 
-async function exportWorksheet() {
+// ─── WORKSHEET LAYOUTS ───────────────────────────────────────
+// full    = each question's pages as they are (all the working space)
+// two     = squeeze out blank space, then up to 2 questions per page
+// compact = squeeze out blank space, questions one after another
+const WS_LAYOUT_HINT = {
+  full:    'Each question on its own pages, exactly as in the paper, with all the working space.',
+  two:     'Blank space squeezed out, then up to 2 questions per page with room below each. A long question gets a page to itself.',
+  compact: 'Blank space squeezed out and questions run on, one after another. No room for working.',
+};
+let wsLayout = (() => { try { return localStorage.getItem('ws_layout') || 'full'; } catch(e) { return 'full'; } })();
+if (!WS_LAYOUT_HINT[wsLayout]) wsLayout = 'full';
+
+function setWsLayout(l) {
+  wsLayout = l;
+  try { localStorage.setItem('ws_layout', l); } catch(e) {}
+  document.querySelectorAll('#ws-layout-seg button').forEach(b => b.classList.toggle('on', b.dataset.l === l));
+  document.getElementById('ws-layout-hint').textContent = WS_LAYOUT_HINT[l];
+  const btn = document.getElementById('ws-export-btn');
+  if (btn.textContent !== 'Generating…') btn.textContent = wsExportLabel();
+}
+function wsExportLabel() { return wsLayout === 'full' ? 'Export as PDF' : 'Preview & export PDF'; }
+setWsLayout(wsLayout);
+
+function exportWorksheet() {
+  return wsLayout === 'full' ? exportFullPages() : openCompactPreview(wsLayout);
+}
+
+// A4 in points; every source page is drawn at the full page width, so the
+// text stays the same size as in the paper.
+const A4W = 595.28, A4H = 841.89, PG_TOP = 26, PG_BOT = A4H - 26;
+const HDR_H = 34, HDR_GAP = 8, STRIP_GAP = 7, Q_GAP = 20, SLOT_GAP = 14;
+
+// Render one paper page and cut it into strips of content, dropping the blank space between.
+async function squeezePage(page) {
+  const vp = page.getViewport({ scale: 2 });
+  const c = document.createElement('canvas');
+  c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  const W = c.width, H = c.height, px = ctx.getImageData(0, 0, W, H).data;
+  const x0 = Math.floor(W * 0.03), x1 = Math.ceil(W * 0.97);
+  const dark = (x, y) => { const i = (y * W + x) * 4; return px[i] + px[i + 1] + px[i + 2] < 450; };
+
+  // Ignore columns that are dark most of the way down (scan edges, margin rules)
+  const colDark = new Uint32Array(W);
+  for (let y = 0; y < H; y += 4) for (let x = x0; x < x1; x += 2) if (dark(x, y)) colDark[x]++;
+  const skipCol = new Uint8Array(W), rowsSampled = Math.ceil(H / 4);
+  for (let x = x0; x < x1; x += 2) if (colDark[x] > rowsSampled * 0.5) { skipCol[x] = skipCol[x + 1] = 1; }
+
+  const ink = new Uint8Array(H);
+  for (let y = 0; y < H; y++) {
+    let k = 0;
+    for (let x = x0; x < x1; x += 2) if (!skipCol[x] && dark(x, y) && ++k >= 2) break;
+    ink[y] = k >= 2;
+  }
+  // Group inked rows into blocks; gaps under ~2.2% of the page stay inside a block
+  const mergeGap = H * 0.022, blocks = [];
+  let s = -1;
+  for (let y = 0; y <= H; y++) {
+    const on = y < H && ink[y];
+    if (on && s < 0) s = y;
+    if (!on && s >= 0) {
+      const last = blocks[blocks.length - 1];
+      // Keep the header zone (top 7%) and footer zone (bottom 7%) apart from the question
+      const edge = last && (last[1] < H * 0.07 || s > H * 0.93);
+      if (last && !edge && s - last[1] < mergeGap) last[1] = y; else blocks.push([s, y]);
+      s = -1;
+    }
+  }
+  const pad = Math.round(H * 0.005), scale = A4W / W;
+  const strips = [];
+  blocks.forEach(([a, b]) => {
+    if (b - a < H * 0.005) return;                     // specks and thin separator lines
+    const top = Math.max(0, a - pad), bot = Math.min(H, b + pad);
+    const sc = document.createElement('canvas');
+    sc.width = W; sc.height = bot - top;
+    sc.getContext('2d').drawImage(c, 0, top, W, bot - top, 0, 0, W, bot - top);
+    // Small strips at the very top or bottom are page headers, page numbers, footers
+    const isHead = b < H * 0.075 && b - a < H * 0.035;
+    const isFoot = a > H * 0.925 && b - a < H * 0.04;
+    strips.push({ canvas: sc, h: (bot - top) * scale, removed: isHead || isFoot, url: null, at: [a / H, b / H] });
+  });
+  return strips;
+}
+
+let cpState = null;   // { layout, qs: [{ qn, title, sub, strips }] }
+
+async function openCompactPreview(layout) {
+  const ov = document.getElementById('cp-overlay'), sc = document.getElementById('cp-scroll');
+  closeWorksheet();
+  ov.classList.add('open');
+  document.body.style.overflow = 'hidden';
+  const dl = document.getElementById('cp-dl');
+  dl.disabled = true; dl.textContent = 'Download PDF';
+  document.querySelectorAll('#cp-layout-seg button').forEach(b => b.classList.toggle('on', b.dataset.l === layout));
+  sc.innerHTML = '<div class="loading"><div class="spinner"></div><span id="cp-prog">Preparing pages…</span></div>';
+  const items = worksheet.filter(q => q.pdf_link && q.page);
+  const state = { layout, qs: [] };
+  cpState = state;
+  let qn = 0;
+  for (const q of items) {
+    if (cpState !== state) return;                    // closed while loading
+    const prog = document.getElementById('cp-prog');
+    if (prog) prog.textContent = `Preparing question ${qn + 1} of ${items.length}…`;
+    const entry = {
+      qn: ++qn,
+      title: `${q.year} ${q.school} — Paper ${q.paper} Q${q.question}`,
+      sub: `${q.topic}${q.subtopic ? ' · ' + q.subtopic : ''}`,
+      strips: [],
+    };
+    const startPage = parseInt(q.start_page || q.page), endPage = parseInt(q.end_page || q.start_page || q.page);
+    pdfUse(q.pdf_link, 1);
+    try {
+      const doc = await getPdf(q.pdf_link);
+      for (let p = startPage; p <= Math.min(endPage, doc.numPages); p++) {
+        entry.strips.push(...await squeezePage(await doc.getPage(p)));
+      }
+    } catch(e) {
+      console.warn('Preview: could not load', q.school, q.year, q.question, e);
+      entry.failed = true;
+    } finally { pdfUse(q.pdf_link, -1); }
+    state.qs.push(entry);
+  }
+  if (cpState !== state) return;
+  document.getElementById('cp-dl').disabled = false;
+  cpRender();
+  const failed = state.qs.filter(e => e.failed).length;
+  if (failed) showToast(`${failed} question${failed > 1 ? 's' : ''} could not be loaded and ${failed > 1 ? 'are' : 'is'} left out`);
+}
+
+// Work out where every header and strip goes. Removed strips take no space
+// but leave a marker so they can be brought back.
+function cpLayout(qs, layout) {
+  const pages = [];
+  let page = null, y = 0;
+  const newPage = () => { page = { items: [], slots: 0 }; pages.push(page); y = PG_TOP; };
+  const fullH = PG_BOT - PG_TOP, half = (fullH - SLOT_GAP) / 2;
+  const marker = s => {
+    const last = page.items[page.items.length - 1];
+    if (last && last.type === 'removed' && Math.abs(last.y - y) < 1) last.strips.push(s);
+    else page.items.push({ type: 'removed', y: y - STRIP_GAP / 2, strips: [s] });
+  };
+  // Lay one question out from the current y, moving to new pages as needed (never splits a strip)
+  const flow = e => {
+    const live = e.strips.filter(s => !s.removed);
+    const firstH = live.length ? Math.min(live[0].h, fullH - HDR_H - HDR_GAP) : 0;
+    if (y + HDR_H + HDR_GAP + firstH > PG_BOT && page.items.length) newPage();
+    page.items.push({ type: 'hdr', y, e });
+    y += HDR_H + HDR_GAP;
+    e.strips.forEach(s => {
+      if (s.removed) { marker(s); return; }
+      let h = s.h;
+      if (h > fullH) h = fullH;                         // taller than a page: shrink to fit
+      if (y + h > PG_BOT) newPage();
+      page.items.push({ type: 'strip', y, h, s });
+      y += h + STRIP_GAP;
+    });
+  };
+  const height = e => HDR_H + HDR_GAP + e.strips.filter(s => !s.removed).reduce((a, s) => a + Math.min(s.h, fullH) + STRIP_GAP, 0) - STRIP_GAP;
+
+  qs.filter(e => !e.failed).forEach(e => {
+    if (layout === 'compact') {
+      if (!page) newPage(); else y += Q_GAP - STRIP_GAP;
+      flow(e);
+      return;
+    }
+    // Up to 2 per page: top half, then bottom half, each question starting at its slot
+    if (height(e) <= half) {
+      if (!page || page.slots !== 1) { newPage(); page.slots = 1; }
+      else { y = PG_TOP + half + SLOT_GAP; page.slots = 2; page.divider = PG_TOP + half + SLOT_GAP / 2; }
+      flow(e);
+    } else {
+      if (!page || page.items.length) newPage();
+      flow(e);
+      page.slots = 2;                                   // nothing else on its last page
+    }
+  });
+  return pages;
+}
+
+function cpRender() {
+  if (!cpState) return;
+  const sc = document.getElementById('cp-scroll'), keep = sc.scrollTop;
+  document.querySelectorAll('#cp-layout-seg button').forEach(b => b.classList.toggle('on', b.dataset.l === cpState.layout));
+  const pages = cpLayout(cpState.qs, cpState.layout);
+  const k = Math.min(640, sc.clientWidth - 140) / A4W;   // points -> screen px
+  sc.innerHTML = '';
+  if (!pages.length) { sc.innerHTML = '<div class="empty-state"><p>No pages to show.</p></div>'; return; }
+  pages.forEach((pg, pi) => {
+    const el = document.createElement('div');
+    el.className = 'cp-page';
+    el.style.width = A4W * k + 'px'; el.style.height = A4H * k + 'px';
+    el.innerHTML = `<div class="cp-pnum">p.${pi + 1}</div>` +
+      (pg.divider ? `<div style="position:absolute;left:${24 * k}px;right:${24 * k}px;top:${pg.divider * k}px;border-top:1px dashed #D6D1C8"></div>` : '');
+    pg.items.forEach(it => {
+      if (it.type === 'hdr') {
+        const h = document.createElement('div');
+        h.className = 'cp-hdr';
+        Object.assign(h.style, { left: 18 * k + 'px', width: (A4W - 36) * k + 'px', top: it.y * k + 'px', height: HDR_H * k + 'px', gap: 10 * k + 'px', padding: `0 ${8 * k}px` });
+        h.innerHTML = `<span class="cp-badge" style="font-size:${13 * k}px;padding:${4 * k}px ${8 * k}px">QN ${it.e.qn}</span>
+          <div class="cp-hdr-txt"><b style="font-size:${11.5 * k}px">${esc(it.e.title)}</b><span style="font-size:${9 * k}px">${esc(it.e.sub)}</span></div>`;
+        el.appendChild(h);
+      } else if (it.type === 'strip') {
+        const w = document.createElement('div');
+        w.className = 'cp-strip-hit';
+        const sw = A4W * Math.min(1, it.h / it.s.h);      // narrower if shrunk to fit a page
+        Object.assign(w.style, { top: it.y * k + 'px', left: (A4W - sw) / 2 * k + 'px', width: sw * k + 'px', height: it.h * k + 'px' });
+        it.s.canvas.className = 'cp-strip';
+        Object.assign(it.s.canvas.style, { position: 'static', width: '100%', height: '100%' });
+        w.appendChild(it.s.canvas);
+        w.onclick = () => { it.s.removed = true; cpRender(); };
+        el.appendChild(w);
+      } else {
+        const b = document.createElement('button');
+        b.className = 'cp-pill';
+        b.style.top = Math.max(0, it.y) * k + 'px';
+        b.textContent = `↺ ${it.strips.length} removed`;
+        b.title = 'Bring back';
+        b.onclick = () => { it.strips.forEach(s => s.removed = false); cpRender(); };
+        el.appendChild(b);
+      }
+    });
+    sc.appendChild(el);
+  });
+  sc.scrollTop = keep;
+  document.getElementById('cp-dl').textContent = `Download PDF (${pages.length} page${pages.length !== 1 ? 's' : ''})`;
+}
+
+function cpSwitch(layout) {
+  if (!cpState) return;
+  cpState.layout = layout;
+  setWsLayout(layout);
+  document.getElementById('cp-scroll').scrollTop = 0;
+  cpRender();
+}
+
+function closeCp() {
+  cpState = null;
+  document.getElementById('cp-overlay').classList.remove('open');
+  document.getElementById('cp-scroll').innerHTML = '';
+  if (!document.getElementById('tv-overlay').classList.contains('open')) document.body.style.overflow = '';
+}
+
+function drawQnHeader(pdf, y, e) {
+  const x = 18, w = A4W - 36;
+  pdf.setFillColor(245, 245, 242);
+  pdf.rect(x, y, w, HDR_H, 'F');
+  pdf.setDrawColor(200, 194, 185); pdf.setLineWidth(0.6);
+  pdf.line(x, y + HDR_H, x + w, y + HDR_H);
+  const badge = `QN ${e.qn}`;
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(13);
+  const bw = Math.max(44, pdf.getTextWidth(badge) + 16), bh = HDR_H - 12, bx = x + 8, by = y + 6;
+  pdf.setFillColor(28, 26, 23);
+  pdf.roundedRect(bx, by, bw, bh, 4, 4, 'F');
+  pdf.setTextColor(255, 255, 255);
+  pdf.text(badge, bx + bw / 2, by + bh / 2 + 4.5, { align: 'center' });
+  const tx = bx + bw + 10, maxW = x + w - tx - 8;
+  pdf.setTextColor(28, 26, 23);
+  let size = 11.5; pdf.setFontSize(size);
+  while (size > 7 && pdf.getTextWidth(e.title) > maxW) pdf.setFontSize(size -= 0.5);
+  pdf.text(e.title, tx, y + 15);
+  if (e.sub) {
+    pdf.setFont('helvetica', 'normal');
+    let ss = 9; pdf.setFontSize(ss);
+    while (ss > 6 && pdf.getTextWidth(e.sub) > maxW) pdf.setFontSize(ss -= 0.5);
+    pdf.setTextColor(110, 104, 96);
+    pdf.text(e.sub, tx, y + 27);
+  }
+}
+
+async function cpDownload() {
+  if (!cpState) return;
+  const btn = document.getElementById('cp-dl');
+  btn.disabled = true; btn.textContent = 'Generating…';
+  await new Promise(r => setTimeout(r, 30));          // let the button repaint
+  try {
+    const pages = cpLayout(cpState.qs, cpState.layout);
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+    pages.forEach((pg, i) => {
+      if (i) pdf.addPage('a4', 'portrait');
+      if (pg.divider) {
+        pdf.setDrawColor(214, 209, 200); pdf.setLineWidth(0.5); pdf.setLineDashPattern([3, 3], 0);
+        pdf.line(24, pg.divider, A4W - 24, pg.divider);
+        pdf.setLineDashPattern([], 0);
+      }
+      pg.items.forEach(it => {
+        if (it.type === 'hdr') drawQnHeader(pdf, it.y, it.e);
+        else if (it.type === 'strip') {
+          if (!it.s.url) it.s.url = it.s.canvas.toDataURL('image/jpeg', 0.9);
+          let w = A4W, x = 0;
+          if (it.h < it.s.h) { w = A4W * it.h / it.s.h; x = (A4W - w) / 2; }   // shrunk to fit a page
+          pdf.addImage(it.s.url, 'JPEG', x, it.y, w, it.h);
+        }
+      });
+    });
+    const n = cpState.qs.filter(e => !e.failed).length;
+    pdf.save(`worksheet_${n}q_${cpState.layout === 'two' ? '2-per-page' : 'compact'}.pdf`);
+    showToast(`Downloaded! ${pages.length} page${pages.length !== 1 ? 's' : ''}`);
+  } catch(e) {
+    console.error(e);
+    showToast('Could not make the PDF — try again');
+  }
+  btn.disabled = false;
+  cpRender();
+}
+
+async function exportFullPages() {
   const btn = document.getElementById('ws-export-btn');
   btn.disabled = true; btn.textContent = 'Generating…';
   const { jsPDF } = window.jspdf;
@@ -1060,7 +1426,7 @@ async function exportWorksheet() {
   } else {
     showToast('No pages found — check pdf_link and page columns');
   }
-  btn.disabled = false; btn.textContent = 'Export as PDF';
+  btn.disabled = false; btn.textContent = wsExportLabel();
 }
 
 // ─── HELPERS ──────────────────────────────────────────────────
