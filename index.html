@@ -592,7 +592,9 @@ window.addEventListener('resize', () => { if (combo.input) comboPlace(); });
 let tvList = [], tvActive = null, tvLazyObs = null, tvActiveObs = null;
 const tvPage = {};     // question id -> page currently shown
 const tvTasks = {};    // question id -> pdf.js render task
+const tvReq = {};      // question id -> number of the latest page request
 const pdfDocs = new Map();   // pdf url -> loading promise (keeps the last few)
+const pdfInUse = new Map();  // pdf url -> renders still using it (never destroyed while > 0)
 
 function getPdf(url) {
   if (pdfDocs.has(url)) { const p = pdfDocs.get(url); pdfDocs.delete(url); pdfDocs.set(url, p); return p; }
@@ -602,19 +604,34 @@ function getPdf(url) {
     cMapUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/', cMapPacked: true,
   }).promise;
   pdfDocs.set(url, p);
-  p.catch(() => pdfDocs.delete(url));
-  while (pdfDocs.size > 8) {
-    const [oldUrl, oldP] = pdfDocs.entries().next().value;
-    pdfDocs.delete(oldUrl);
-    oldP.then(d => d.destroy()).catch(() => {});
-  }
+  p.catch(() => { if (pdfDocs.get(url) === p) pdfDocs.delete(url); });
+  trimPdfCache();
   return p;
 }
+
+// Drop the oldest PDFs past 12, but only ones no card is drawing from right now.
+// (Destroying a PDF mid-render was what made pages show "Could not load".)
+function trimPdfCache() {
+  for (const [u, p] of pdfDocs) {
+    if (pdfDocs.size <= 12) break;
+    if (pdfInUse.get(u)) continue;
+    pdfDocs.delete(u);
+    p.then(d => d.destroy()).catch(() => {});
+  }
+}
+function pdfUse(url, d) {
+  const n = (pdfInUse.get(url) || 0) + d;
+  n > 0 ? pdfInUse.set(url, n) : pdfInUse.delete(url);
+  if (n <= 0) trimPdfCache();
+}
+
+let tvSource = null;   // what the open view shows, so a refresh can reopen it
 
 function openTagView(lid, startId) {
   tvList = (listRegistry[lid] || []).slice();
   if (!tvList.length) return;
   const f = tvList[0];
+  tvSource = lid === 'filter' ? { kind: 'filter' } : { kind: 'paper', school: f.school, year: f.year, paper: f.paper };
   document.getElementById('tv-title').textContent = lid === 'filter'
     ? `${selectedTopic || 'Questions'}${selectedSubtopic ? ' — ' + (selectedSubtopic === NO_SUB ? 'No subtopic' : selectedSubtopic) : ''} · ${tvList.length}`
     : `${f.year} ${f.school} — Paper ${f.paper} · ${tvList.length}`;
@@ -655,7 +672,7 @@ function closeTagView() {
   ov.classList.remove('open');
   document.getElementById('tv-scroll').innerHTML = '';
   document.body.style.overflow = '';
-  tvList = []; tvActive = null;
+  tvList = []; tvActive = null; tvSource = null;
   refreshViews();          // updates + Add / ✓ Added and any edits
 }
 
@@ -803,12 +820,41 @@ async function tvField(el) {
 
 function tvStep(id, delta) { tvRender(id, (tvPage[id] || 1) + delta); }
 
+// Draw a page, retrying a couple of times if the download hiccups.
 async function tvRender(id, pageNum) {
   const q = findQ(id), wrap = document.getElementById('tvw-' + id);
   if (!q || !wrap || !q.pdf_link) return;
+  const url = q.pdf_link, req = tvReq[id] = (tvReq[id] || 0) + 1;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) {
+      if (tvReq[id] !== req) return;           // a newer page was asked for meanwhile
+      const p = pdfDocs.get(url);              // forget the broken copy and download it again
+      if (p) { pdfDocs.delete(url); if (!pdfInUse.get(url)) p.then(d => d.destroy()).catch(() => {}); }
+      await new Promise(r => setTimeout(r, attempt * 800));
+      if (!document.body.contains(wrap)) return;
+    }
+    pdfUse(url, 1);
+    let res;
+    try { res = await tvRenderOnce(id, pageNum, q, wrap, url); }
+    finally { pdfUse(url, -1); }
+    if (res !== 'fail') return;
+  }
+  if (!document.body.contains(wrap) || tvReq[id] !== req) return;
+  delete tvPage[id];                           // so scrolling back to it tries again
+  wrap.classList.remove('has');
+  wrap.innerHTML = `<div class="empty-state"><p>Could not load this PDF.</p><button class="preview-nav-btn" onclick="event.stopPropagation();tvRetry(${id},${pageNum})">↻ Try again</button></div>`;
+}
+
+function tvRetry(id, pageNum) {
+  const wrap = document.getElementById('tvw-' + id);
+  if (wrap) wrap.innerHTML = '<div class="loading"><div class="spinner"></div>Loading page…</div>';
+  tvRender(id, pageNum);
+}
+
+async function tvRenderOnce(id, pageNum, q, wrap, url) {
   tvPage[id] = pageNum;
   try {
-    const doc = await getPdf(q.pdf_link);
+    const doc = await getPdf(url);
     pageNum = Math.min(Math.max(pageNum, 1), doc.numPages);
     tvPage[id] = pageNum;
     if (tvNumPages[id] !== doc.numPages) { tvNumPages[id] = doc.numPages; tvShowAdd(q); }
@@ -829,7 +875,8 @@ async function tvRender(id, pageNum) {
     if (lbl) lbl.textContent = `Page ${pageNum} of ${doc.numPages}` + (pageNum !== qp ? ` (question is on p.${qp})` : '');
   } catch(e) {
     if (e && e.name === 'RenderingCancelledException') return;
-    if (document.body.contains(wrap)) { wrap.classList.remove('has'); wrap.innerHTML = '<div class="empty-state"><p>Could not load this PDF.</p></div>'; }
+    console.warn('Scroll & tag: page load failed', url, e);
+    return 'fail';
   }
 }
 
@@ -1186,7 +1233,61 @@ async function init() {
     updateStats(); buildFilterUI(); buildBrowseUI();
   } catch(e) {
     showError('Could not load questions. Check your Sheet ID, API key, and that the sheet is publicly shared.');
+    return;
   }
+  try { await restoreViewState(); } catch(e) { console.warn('Could not restore last view', e); }
+}
+
+// ─── REMEMBER WHERE YOU WERE (survives a page refresh in this tab) ───
+const VIEW_KEY = 'tracker_view';
+function saveViewState() {
+  try {
+    const pg = document.querySelector('.page.active');
+    const active = tvActive != null && findQ(tvActive);
+    sessionStorage.setItem(VIEW_KEY, JSON.stringify({
+      key: currentKey,
+      page: pg ? pg.id.replace('page-', '') : 'filter',
+      topic: selectedTopic, sub: selectedSubtopic,
+      school: (document.getElementById('filter-school') || {}).value || '',
+      year: (document.getElementById('filter-year') || {}).value || '',
+      edit: editMode,
+      tv: tvSource ? { ...tvSource, active: active ? wsId(active) : null } : null,
+      ws: worksheet,
+    }));
+  } catch(e) {}
+}
+window.addEventListener('pagehide', saveViewState);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveViewState(); });
+
+async function restoreViewState() {
+  let s; try { s = JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null'); } catch(e) {}
+  if (!s) return;
+  if (s.key === 'emath' || s.key === 'nemath') await switchSubject('emath');
+  if (s.key === 'nemath') await switchLevel('nlevel');
+  if (Array.isArray(s.ws) && s.ws.length) { worksheet = s.ws; updateTray(); refreshWsPanel(); }
+  if (s.page && document.getElementById('page-' + s.page)) showPage(s.page);
+  if (s.topic) {
+    const chip = [...document.querySelectorAll('#topic-chips .chip')].find(c => c.dataset.topic === s.topic);
+    if (chip) {
+      toggleTopic(chip);
+      const sub = s.sub && [...document.querySelectorAll('#subtopic-chips .chip')].find(c => c.dataset.sub === s.sub);
+      if (sub) toggleSub(sub);
+    }
+  }
+  const fs = document.getElementById('filter-school'), fy = document.getElementById('filter-year');
+  if ((s.school || s.year) && fs && fy) { fs.value = s.school || ''; fy.value = s.year || ''; renderPapers(); }
+  if (s.edit && getPasscode() && EDIT_API_URL) setEditMode(true);   // passcode was already checked last time
+  else refreshViews();                                               // show ✓ Added on restored worksheet items
+  if (!s.tv) return;
+  let lid = null;
+  if (s.tv.kind === 'filter') lid = 'filter';
+  else lid = Object.keys(listRegistry).find(k => {
+    const f = k !== 'filter' && listRegistry[k][0];
+    return f && findQ(f._id) === f && f.school === s.tv.school && f.year === s.tv.year && f.paper === s.tv.paper;
+  });
+  if (!lid || !(listRegistry[lid] || []).length) return;
+  const start = s.tv.active && listRegistry[lid].find(q => wsId(q) === s.tv.active);
+  openTagView(lid, start ? start._id : undefined);
 }
 
 function updateStats() {
